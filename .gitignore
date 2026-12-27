@@ -1,0 +1,11 @@
+# personal data never goes to git
+*.json
+*.csv
+*.htm
+*.html
+*_files/
+*.zip
+kinopoisk-export/
+.DS_Store
+__pycache__/
+.claude/
