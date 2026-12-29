@@ -78,15 +78,15 @@ def main():
             unknown += 1
     done = sum(map(len, groups.values()))
     if not done:
-        raise SystemExit('На странице нет строк из этого CSV. Сохрани страницу целиком, когда появится Matching complete.')
-    for key, text in (('wrong', 'ЧУЖИЕ: замени через лупу или убери крестиком'), ('look', 'ПРОВЕРЬ ГЛАЗАМИ'), ('none', 'НЕ НАШЛИСЬ')):
+        raise SystemExit('The page has no rows from this CSV. Save the complete page once it says Matching complete.')
+    for key, text in (('wrong', 'WRONG: replace with the magnifier or remove with the cross'), ('look', 'CHECK BY EYE'), ('none', 'NOT FOUND')):
         print(f'\n{text}: {len(groups[key])}')
         for row, my in groups[key]:
-            got = f' -> {row["found"]}, {", ".join(row["directors"][:2]) or "режиссёр не указан"}' if row['found'] else ''
-            print(f'  {my["imdbID"] or "без номера":11} {my["Title"]} ({my["Year"]}), {my["Directors"] or "режиссёр неизвестен"}{got}')
-    print(f'\nПроверено строк: {done} из {len(mine)}, верных: {len(groups["ok"])}')
+            got = f' -> {row["found"]}, {", ".join(row["directors"][:2]) or "no director given"}' if row['found'] else ''
+            print(f'  {my["imdbID"] or "no ID":11} {my["Title"]} ({my["Year"]}), {my["Directors"] or "director unknown"}{got}')
+    print(f'\nRows checked: {done} of {len(mine)}, right: {len(groups["ok"])}')
     if unknown or done != len(mine):
-        print(f'ВНИМАНИЕ: страница и CSV не совпадают, лишних строк на странице: {unknown}')
+        print(f'WARNING: the page and the CSV do not match, extra rows on the page: {unknown}')
     if args.series:
         keep = {x.strip() for x in args.keep.split(',') if x.strip()}
         good = [my for _, my in groups['ok']] + [my for k in ('look', 'wrong') for _, my in groups[k] if my['imdbID'] in keep]
@@ -95,7 +95,7 @@ def main():
             w = csv.DictWriter(f, mine[0].keys())
             w.writeheader()
             w.writerows(good)
-        print(f'Сохранено {len(good)} сериалов: {path}')
+        print(f'Series saved: {len(good)}, {path}')
 
 
 main()

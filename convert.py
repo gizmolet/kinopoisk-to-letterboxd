@@ -30,17 +30,15 @@ QUERY = '''SELECT ?kp ?f ?en ?mul ?title
  OPTIONAL { ?f wdt:P136 ?gg . ?gg rdfs:label ?g FILTER(LANG(?g)="ru") }
  OPTIONAL { ?f wdt:P31 ?tt . ?tt rdfs:label ?t FILTER(LANG(?t)="ru") }
  OPTIONAL { ?f wdt:P345 ?i } } GROUP BY ?kp ?f ?en ?mul ?title'''
-GENRES = [('мультфильм', r'мульт|анимац|аниме|манга'), ('документальный', r'документ'), ('драма', r'(?<!мело)драм|трагед'),
- ('комедия', r'комед|комич|пародия|ситком|мокьюмент|сатир|чёрный юмор|юморист'), ('триллер', r'триллер|саспенс'),
- ('боевик', r'боевик|экшен|экшн|боевых искусств|кунгфу|боевая|супергеро'), ('криминал', r'кримин|гангстер|ограблен|преступлен'),
- ('фантастика', r'научно-фантаст|научная фант|кинофантастика|фантастика|киберпанк|антиутоп|апокалип|космическ|путешествиях во времени'),
- ('фэнтези', r'фэнтези|сказка'), ('приключения', r'приключ|пират|сокровищ'), ('детектив', r'детектив|фильм-тайна|о загадке'),
- ('ужасы', r'ужас|хоррор|слэшер|сплэттер|зомби|вампир|привидени'), ('мелодрама', r'романтич|мелодрам'), ('биография', r'биограф'),
- ('история', r'историч|пеплум|костюмир'), ('военный', r'военн'), ('вестерн', r'вестерн'), ('мюзикл', r'мюзикл|музыкальн'),
- ('семейный', r'семейн|детск'), ('спорт', r'спорт|боксе|футбол'), ('нуар', r'нуар'), ('короткометражка', r'короткометраж')]
-HEAD = {'title_ru': 'Название (рус)', 'title_en': 'Название (англ)', 'title_original': 'Оригинальное название', 'year': 'Год',
- 'type': 'Тип', 'director_ru': 'Режиссёр (рус)', 'director_en': 'Режиссёр (англ)', 'genre': 'Жанр', 'rating_10': 'Оценка из 10',
- 'rating_5': 'Оценка из 5', 'rated_at': 'Дата оценки', 'kinopoisk_id': 'ID Кинопоиска', 'imdb_id': 'ID IMDb'}
+# Our genre and what to look for in the Russian genre names of Wikidata
+GENRES = [('animation', r'мульт|анимац|аниме|манга'), ('documentary', r'документ'), ('drama', r'(?<!мело)драм|трагед'),
+ ('comedy', r'комед|комич|пародия|ситком|мокьюмент|сатир|чёрный юмор|юморист'), ('thriller', r'триллер|саспенс'),
+ ('action', r'боевик|экшен|экшн|боевых искусств|кунгфу|боевая|супергеро'), ('crime', r'кримин|гангстер|ограблен|преступлен'),
+ ('science fiction', r'научно-фантаст|научная фант|кинофантастика|фантастика|киберпанк|антиутоп|апокалип|космическ|путешествиях во времени'),
+ ('fantasy', r'фэнтези|сказка'), ('adventure', r'приключ|пират|сокровищ'), ('mystery', r'детектив|фильм-тайна|о загадке'),
+ ('horror', r'ужас|хоррор|слэшер|сплэттер|зомби|вампир|привидени'), ('romance', r'романтич|мелодрам'), ('biography', r'биограф'),
+ ('history', r'историч|пеплум|костюмир'), ('war', r'военн'), ('western', r'вестерн'), ('musical', r'мюзикл|музыкальн'),
+ ('family', r'семейн|детск'), ('sport', r'спорт|боксе|футбол'), ('noir', r'нуар'), ('short', r'короткометраж')]
 LETTERBOXD = ['imdbID', 'Title', 'Year', 'Directors', 'Rating', 'WatchedDate']
 
 
@@ -53,9 +51,9 @@ def ask_wikidata(ids):
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)['results']['bindings']
         except Exception as e:
-            print(f'  Wikidata: {e}, пробую ещё раз')
+            print(f'  Wikidata: {e}, trying again')
             time.sleep(5 * (attempt + 1))
-    sys.exit('Wikidata не отвечает. Запусти ещё раз позже: уже полученное сохранено.')
+    sys.exit('Wikidata does not answer. Run this again later: what has arrived is saved.')
 
 
 def look_up(ids, cache_path):
@@ -68,14 +66,14 @@ def look_up(ids, cache_path):
         for r in answer:
             cache[r['kp']['value']].append({k: v['value'] for k, v in r.items() if k != 'kp'})
         cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding='utf-8')
-        print(f'  Wikidata: {n + len(part)} из {len(todo)}')
+        print(f'  Wikidata: {n + len(part)} of {len(todo)}')
         time.sleep(1)
     return cache
 
 
 def genres(e):
     count = Counter(name for g in e.get('genres', '').split('; ') for name, rx in GENRES if re.search(rx, g.lower()))
-    first = [name for name, rx in GENRES if name in ('мультфильм', 'документальный', 'короткометражка')
+    first = [name for name, rx in GENRES if name in ('animation', 'documentary', 'short')
              and re.search(rx, e.get('types', '').lower())]
     return ', '.join((first + [g for g, _ in count.most_common() if g not in first])[:4])
 
@@ -91,7 +89,7 @@ def record(r, wiki):
     e = (wiki.get(r['id']) or [{}])[0]
     latin = '' if re.search('[а-яё]', title.lower()) else title
     return {'title_ru': title, 'title_en': e.get('en') or e.get('mul') or e.get('title') or r['original'] or latin,
-            'title_original': r['original'] or title, 'year': year, 'type': 'сериал' if 'сериал' in kind else 'фильм',
+            'title_original': r['original'] or title, 'year': year, 'type': 'series' if 'сериал' in kind else 'film',
             'director_ru': people(e.get('dir_ru', '')), 'director_en': people(e.get('dir_en', '')), 'genre': genres(e),
             'rating_10': r['vote'], 'rating_5': r['vote'] / 2, 'rated_at': f'{d[3]}-{d[2]}-{d[1]}' if d else '',
             'kinopoisk_id': int(r['id']), 'imdb_id': e.get('imdb', '')}
@@ -109,7 +107,7 @@ def write_letterboxd(path, rows):
             w.writerow({'imdbID': r['imdb_id'], 'Title': r['title_en'] or r['title_original'], 'Year': r['year'],
                         'Directors': r['director_en'] or r['director_ru'], 'Rating': f'{r["rating_5"]:g}', 'WatchedDate': r['rated_at']})
     size = path.stat().st_size
-    print(f'  {path.name}: {len(rows)}' + ('  ВНИМАНИЕ: больше 1 МБ, Letterboxd не примет, раздели файл' if size > 1_000_000 else ''))
+    print(f'  {path.name}: {len(rows)}' + ('  WARNING: over 1 MB, Letterboxd will not take it, split the file' if size > 1_000_000 else ''))
 
 
 def main():
@@ -120,16 +118,16 @@ def main():
     raw = json.loads(args.source.read_text(encoding='utf-8'))['rows']
     out = args.source.resolve().parent / 'kinopoisk-export'
     out.mkdir(exist_ok=True)
-    print(f'Оценок в файле: {len(raw)}')
+    print(f'Ratings in the file: {len(raw)}')
     wiki = look_up(list(dict.fromkeys(r['id'] for r in raw)), out / 'wikidata.json')
     rows = [record(r, wiki) for r in raw]
-    films, series = [r for r in rows if r['type'] == 'фильм'], [r for r in rows if r['type'] == 'сериал']
+    films, series = [r for r in rows if r['type'] == 'film'], [r for r in rows if r['type'] == 'series']
 
-    print('Таблицы:')
+    print('Tables:')
     for name, part in (('all', rows), ('films', films), ('series', series)):
         with open(out / f'ratings-{name}.csv', 'w', encoding='utf-8-sig', newline='') as f:      # BOM: Excel needs it for Cyrillic
-            w = csv.DictWriter(f, HEAD)
-            w.writerow(HEAD)
+            w = csv.DictWriter(f, rows[0])
+            w.writeheader()
             w.writerows(part)
         (out / f'ratings-{name}.json').write_text(json.dumps(part, ensure_ascii=False, indent=1), encoding='utf-8')
         print(f'  ratings-{name}: {len(part)}')
@@ -144,17 +142,17 @@ def main():
     for r in sorted(series, key=lambda r: r['year'] or 0):
         if r['imdb_id']:
             first.setdefault(r['imdb_id'], r)
-    print('Для Letterboxd:')
+    print('For Letterboxd:')
     write_letterboxd(out / 'letterboxd-films.csv', sorted(filter(fresh, films), key=oldest_first))
     write_letterboxd(out / 'letterboxd-series.csv', sorted(filter(fresh, first.values()), key=oldest_first))
     if args.rated:
-        print(f'  уже оценены на Letterboxd, пропущены: {sum(not fresh(r) for r in rows)}')
+        print(f'  already rated on Letterboxd, left out: {sum(not fresh(r) for r in rows)}')
 
     lost = [r for r in films if not r['imdb_id']]
-    print(f'Фильмы без номера IMDb: {len(lost)}. Letterboxd ищет их по названию, проверь руками:')
+    print(f'Films without an IMDb ID: {len(lost)}. Letterboxd looks for them by title, check them by hand:')
     for r in lost:
-        print(f'  {r["title_en"] or r["title_ru"]} ({r["year"]}), {r["director_en"] or r["director_ru"] or "режиссёр неизвестен"}')
-    print(f'Папка: {out}')
+        print(f'  {r["title_en"] or r["title_ru"]} ({r["year"]}), {r["director_en"] or r["director_ru"] or "director unknown"}')
+    print(f'Folder: {out}')
 
 
 main()
